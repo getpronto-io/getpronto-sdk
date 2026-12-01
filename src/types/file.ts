@@ -28,3 +28,18 @@ export interface FileMetadata {
   width?: number;
   height?: number;
 }
+
+export interface ListFilesOptions {
+  page?: number;
+  /** 1–100, default 20. */
+  pageSize?: number;
+  /** Folder name. */
+  folder?: string;
+  /** Matches against the filename. */
+  search?: string;
+  /** Default "date". */
+  sortBy?: "name" | "size" | "date";
+  /** Default "desc". */
+  sortOrder?: "asc" | "desc";
+  type?: "image" | "video" | "json" | "file";
+}

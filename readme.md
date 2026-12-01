@@ -20,8 +20,20 @@ import GetProntoClient from "getpronto-sdk";
 const client = new GetProntoClient({
   apiKey: "YOUR_API_KEY",
   baseUrl: "https://api.getpronto.io/v1", // Optional, defaults to this
+  timeout: 10000, // Optional, per-attempt timeout in ms. Off by default
+  retries: 2, // Optional, extra attempts after a failure. Defaults to 0
 });
 ```
+
+`timeout` and `retries` apply to API requests, not to the direct upload of the file bytes to storage, so a large upload isn't cut off by a short timeout.
+
+With `retries` set, the SDK retries with exponential backoff:
+
+- **Rate limits (429):** retried for any request, honouring `Retry-After` up to 30 seconds.
+- **Network errors, timeouts and 5xx:** retried for `GET` requests only, because a failed `POST` (such as confirming an upload) may already have taken effect.
+- **Quota errors (`quota_exceeded`) and other 4xx:** never retried.
+
+A timed-out request throws an `APIError` with `status: 0` and `statusText: "Timeout"`.
 
 ### File Operations
 
@@ -86,6 +98,15 @@ const files = await client.files.list();
 const page2 = await client.files.list({
   page: 2,
   pageSize: 10
+});
+
+// Search, filter and sort
+const logos = await client.files.list({
+  search: "logo", // matches the filename
+  type: "image", // "image" | "video" | "json" | "file"
+  folder: "brand", // folder name
+  sortBy: "size", // "name" | "size" | "date" (default)
+  sortOrder: "asc", // "asc" | "desc" (default)
 });
 ```
 

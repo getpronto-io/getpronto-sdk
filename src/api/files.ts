@@ -1,6 +1,11 @@
 import { HttpClient } from "../core/http-client";
 import { ApiKeyType } from "../core/getpronto-client";
-import { FileMetadata, ResolvedFile, PresignResponse } from "../types/file";
+import {
+  FileMetadata,
+  ListFilesOptions,
+  ResolvedFile,
+  PresignResponse,
+} from "../types/file";
 import { APIResponse, PaginatedResponse } from "../types/response";
 import { createConfig } from "@jaygould/shared-config-getpronto";
 
@@ -239,11 +244,9 @@ export class FileAPI {
     return "bin"; // Default extension
   }
 
-  async list(options?: {
-    page?: number;
-    pageSize?: number;
-    folder?: string;
-  }): Promise<APIResponse<PaginatedResponse<FileMetadata>>> {
+  async list(
+    options?: ListFilesOptions
+  ): Promise<APIResponse<PaginatedResponse<FileMetadata>>> {
     this.requireSecretKey("list");
     const params = new URLSearchParams();
     if (options?.page) params.append("page", options.page.toString());
@@ -251,6 +254,10 @@ export class FileAPI {
       params.append("pageSize", options.pageSize.toString());
     if (options?.folder)
       params.append("folderName", options.folder);
+    if (options?.search) params.append("search", options.search);
+    if (options?.sortBy) params.append("sortBy", options.sortBy);
+    if (options?.sortOrder) params.append("sortOrder", options.sortOrder);
+    if (options?.type) params.append("type", options.type);
 
     return this.httpClient.get<PaginatedResponse<FileMetadata>>(
       `/files?${params}`

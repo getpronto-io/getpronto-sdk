@@ -18,15 +18,25 @@ export class APIError extends Error {
   }
 }
 
+const BASE_RETRY_DELAY_MS = 500;
+const MAX_BACKOFF_MS = 8_000;
+/** A Retry-After longer than this isn't worth blocking the caller for. */
+const MAX_RETRY_AFTER_MS = 30_000;
+
 /**
  * HTTP client for making API requests
  */
 export class HttpClient {
   private baseUrl: string;
   private defaultHeaders: Record<string, string>;
+  private timeout?: number;
+  private retries: number;
 
   constructor(config: ClientConfig) {
     this.baseUrl = config.baseUrl || "https://api.getpronto.io/v1";
+    this.timeout =
+      config.timeout && config.timeout > 0 ? config.timeout : undefined;
+    this.retries = Math.max(0, Math.floor(config.retries ?? 0));
     this.defaultHeaders = {
       Authorization: `ApiKey ${config.apiKey}`,
       "Content-Type": "application/json",
@@ -70,21 +80,119 @@ export class HttpClient {
   }
 
   /**
-   * Makes an HTTP request
+   * Makes an HTTP request, retrying up to `config.retries` times when it is safe to.
    */
   private async request<T>(
     method: string,
     path: string,
     options: RequestInit = {}
   ): Promise<APIResponse<T>> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.attempt<T>(method, path, options);
+      } catch (error) {
+        const delay =
+          attempt < this.retries && !options.signal?.aborted
+            ? this.retryDelay(method, error, attempt)
+            : null;
+        if (delay === null) {
+          return this.handleRequestError(error);
+        }
+        await this.sleep(delay);
+      }
+    }
+  }
+
+  /**
+   * How long to wait before retrying, or null when the request shouldn't be retried.
+   *
+   * - 429 is retried for any method: the server refused before doing anything. A
+   *   `quota_exceeded` 429 is not, since it won't clear until the period resets.
+   * - Network errors, timeouts and 5xx are retried for GET only — a POST such as
+   *   `/upload/confirm` may already have taken effect.
+   */
+  private retryDelay(
+    method: string,
+    error: unknown,
+    attempt: number
+  ): number | null {
+    // Anything fetch throws that isn't ours (e.g. TypeError: fetch failed) is a network error.
+    if (!(error instanceof APIError)) {
+      return method === "GET" ? this.backoff(attempt) : null;
+    }
+
+    if (error.status === 429) {
+      if (error.body?.error === "quota_exceeded") {
+        return null;
+      }
+      const retryAfter = this.parseRetryAfter(error.headers["retry-after"]);
+      if (retryAfter !== null) {
+        return retryAfter <= MAX_RETRY_AFTER_MS ? retryAfter : null;
+      }
+      return this.backoff(attempt);
+    }
+
+    const transient = error.status === 0 || error.status >= 500;
+    return method === "GET" && transient ? this.backoff(attempt) : null;
+  }
+
+  /** Exponential backoff with jitter: ~500ms, ~1s, ~2s … capped at 8s. */
+  private backoff(attempt: number): number {
+    const ceiling = Math.min(BASE_RETRY_DELAY_MS * 2 ** attempt, MAX_BACKOFF_MS);
+    return Math.round(ceiling / 2 + (Math.random() * ceiling) / 2);
+  }
+
+  /** Retry-After is either delay-seconds or an HTTP date. */
+  private parseRetryAfter(value: string | undefined): number | null {
+    if (!value) {
+      return null;
+    }
+    const seconds = Number(value);
+    if (Number.isFinite(seconds)) {
+      return Math.max(0, seconds * 1000);
+    }
+    const date = Date.parse(value);
+    return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Makes a single HTTP request, aborting it after `config.timeout` ms if set
+   */
+  private async attempt<T>(
+    method: string,
+    path: string,
+    options: RequestInit
+  ): Promise<APIResponse<T>> {
     const url = `${this.baseUrl}${path}`;
     const headers = this.prepareHeaders(options);
+
+    const controller = new AbortController();
+    const callerSignal = options.signal;
+    const onCallerAbort = () => controller.abort(callerSignal?.reason);
+    if (callerSignal?.aborted) {
+      onCallerAbort();
+    } else {
+      callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
+    }
+
+    let timedOut = false;
+    const timer = this.timeout
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, this.timeout)
+      : undefined;
 
     try {
       const response = await fetch(url, {
         method,
         headers,
         ...options,
+        signal: controller.signal,
       });
 
       const responseHeaders = this.parseHeaders(response.headers);
@@ -99,8 +207,18 @@ export class HttpClient {
         status: response.status,
         headers: responseHeaders,
       };
-    } catch (error: any) {
-      return this.handleRequestError(error);
+    } catch (error) {
+      if (timedOut) {
+        throw new APIError(
+          `Request timed out after ${this.timeout}ms`,
+          0,
+          "Timeout"
+        );
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
     }
   }
 
