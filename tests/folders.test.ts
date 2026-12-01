@@ -112,3 +112,42 @@ describe("folders and files.move", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("files.rename", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("PATCHes the new name and returns the updated file", async () => {
+    const file = { id: "f1", name: "Team photo.jpg", secureUrl: "https://x/y.jpg" };
+    fetchMock.mockResolvedValue(json(200, { message: "File renamed", file }));
+
+    const client = new GetProntoClient({ apiKey: "pronto_sk_test", baseUrl: "https://api.test/v1" });
+    const res = await client.files.rename("f1", "Team photo.jpg");
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.test/v1/files/f1");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ name: "Team photo.jpg" });
+    expect(res.data).toEqual(file);
+  });
+
+  it("surfaces validation errors as an APIError", async () => {
+    fetchMock.mockResolvedValue(json(400, { message: "File name can't contain slashes or control characters" }));
+    const client = new GetProntoClient({ apiKey: "pronto_sk_test", baseUrl: "https://api.test/v1" });
+    await expect(client.files.rename("f1", "a/b")).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("is blocked for public keys before any request", async () => {
+    const client = new GetProntoClient({ apiKey: "pronto_pk_test" });
+    await expect(client.files.rename("f1", "x")).rejects.toThrow("files.rename() requires a secret API key");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

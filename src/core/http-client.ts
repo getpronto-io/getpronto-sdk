@@ -84,6 +84,20 @@ export class HttpClient {
   }
 
   /**
+   * Makes a PATCH request
+   */
+  async patch<T>(
+    path: string,
+    body?: any,
+    options?: RequestInit
+  ): Promise<APIResponse<T>> {
+    return this.request<T>("PATCH", path, {
+      ...options,
+      body: JSON.stringify(body),
+    });
+  }
+
+  /**
    * Makes a DELETE request
    */
   async delete<T>(

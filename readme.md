@@ -124,6 +124,13 @@ looping, later pages shift, so collect the ids first when you're changing what y
 const fileDetails = await client.files.get("file-id");
 ```
 
+#### Rename a File
+
+```javascript
+// Only the name changes. The URL stays the same, so existing links keep working.
+const { data: file } = await client.files.rename("file-id", "Team photo.jpg");
+```
+
 #### Delete a File
 
 ```javascript

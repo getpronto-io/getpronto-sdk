@@ -303,6 +303,19 @@ export class FileAPI {
   }
 
   /**
+   * Changes a file's name. Only the name changes — its URL stays the same, so
+   * existing links and embeds keep working.
+   */
+  async rename(id: string, name: string): Promise<APIResponse<FileMetadata>> {
+    this.requireSecretKey("rename");
+    const response = await this.httpClient.patch<{ file: FileMetadata }>(
+      `/files/${encodeURIComponent(id)}`,
+      { name }
+    );
+    return { ...response, data: response.data.file };
+  }
+
+  /**
    * Moves files into a folder, or out of all folders when `folderId` is null.
    * Use `folders.list()` to find a folder's id.
    */
