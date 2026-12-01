@@ -16,6 +16,7 @@ export * from "./api/folders";
 // Transformers
 export * from "./transformers/image";
 export * from "./transformers/image-props";
+export * from "./transformers/next-loader";
 
 // Local, credential-free URL building
 export * from "./core/build-transform-url";

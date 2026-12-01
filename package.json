@@ -2,7 +2,7 @@
   "name": "getpronto-sdk",
   "homepage": "https://www.getpronto.io",
   "repository": "github:getpronto-io/getpronto-sdk",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "keywords": [
     "getpronto",
     "image-hosting",

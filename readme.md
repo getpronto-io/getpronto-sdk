@@ -108,7 +108,15 @@ const logos = await client.files.list({
   sortBy: "size", // "name" | "size" | "date" (default)
   sortOrder: "asc", // "asc" | "desc" (default)
 });
+
+// Every file, without handling pages yourself (fetched 100 at a time)
+for await (const file of client.files.iterate({ folder: "brand" })) {
+  console.log(file.name);
+}
 ```
+
+`iterate()` takes the same filters as `list()`. If you delete or upload files while
+looping, later pages shift, so collect the ids first when you're changing what you list.
 
 #### Get File Details
 
@@ -269,6 +277,38 @@ const props = imageProps(file, {
 Pass a file object rather than a URL string and you also get `width` and `height`,
 which stop the page shifting as images load. Candidate widths larger than the
 original are dropped. Each width is a separate transform, so keep the list short.
+
+#### Next.js `<Image>`
+
+`getprontoLoader` makes Next.js request each image size from Get Pronto, with
+automatic format and quality. Like `imageProps`, it needs no API key and makes no
+network call. To use it for every `<Image>`, add a loader file:
+
+```js
+// image-loader.js
+"use client";
+export { getprontoLoader as default } from "getpronto-sdk";
+```
+
+```js
+// next.config.js
+module.exports = {
+  images: { loaderFile: "./image-loader.js" },
+};
+```
+
+Then pass a Get Pronto URL as `src`:
+
+```jsx
+import Image from "next/image";
+
+<Image src={file.secureUrl} width={800} height={600} alt="Product photo" />
+```
+
+Relative paths such as `/logo.png` are left alone, so images in `public/` still work.
+To use it on one image only, pass `loader={getprontoLoader}` instead of setting
+`loaderFile`. Each width Next.js requests is a separate transform against your quota,
+so for responsive images consider trimming `images.deviceSizes` in `next.config.js`.
 
 #### Example: Multiple Transformations
 

@@ -227,7 +227,11 @@ export class FileAPI {
       );
     }
 
-    const fs = require("fs");
+    // Hidden from bundlers on purpose. A plain require("fs") makes webpack (e.g. a
+    // Next.js client build) fail with "Can't resolve 'fs'" for anyone importing
+    // the SDK in browser code, even though this path only ever runs in Node.
+    const nodeRequire: NodeRequire = eval("require");
+    const fs: typeof import("fs") = nodeRequire("fs");
     const fileData: Buffer = fs.readFileSync(filePath);
 
     return { body: fileData, filename, mimeType, size: fileData.length };
@@ -263,6 +267,28 @@ export class FileAPI {
     return this.httpClient.get<PaginatedResponse<FileMetadata>>(
       `/files?${params}`
     );
+  }
+
+  /**
+   * Every file matching the filters, fetched a page at a time as you loop:
+   *
+   *   for await (const file of client.files.iterate({ folder: "avatars" })) { ... }
+   *
+   * Pages default to 100 files (the API maximum) to keep requests down. Deleting
+   * or uploading files while iterating shifts later pages, so a file can be
+   * skipped or seen twice — collect ids first if you're changing what you list.
+   */
+  async *iterate(
+    options: Omit<ListFilesOptions, "page"> = {}
+  ): AsyncGenerator<FileMetadata, void, undefined> {
+    const pageSize = options.pageSize ?? 100;
+    for (let page = 1; ; page++) {
+      const { data } = await this.list({ ...options, page, pageSize });
+      yield* data.files;
+      if (data.files.length === 0 || page >= data.pagination.totalPages) {
+        return;
+      }
+    }
   }
 
   async get(id: string): Promise<APIResponse<FileMetadata>> {
