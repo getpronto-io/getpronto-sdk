@@ -6,6 +6,7 @@ import {
   ResolvedFile,
   PresignResponse,
 } from "../types/file";
+import { MoveFilesResult } from "../types/folder";
 import { APIResponse, PaginatedResponse } from "../types/response";
 import { createConfig } from "@jaygould/shared-config-getpronto";
 
@@ -273,6 +274,26 @@ export class FileAPI {
   async delete(id: string): Promise<APIResponse<void>> {
     this.requireSecretKey("delete");
     return this.httpClient.delete<void>(`/files/${id}`);
+  }
+
+  /**
+   * Moves files into a folder, or out of all folders when `folderId` is null.
+   * Use `folders.list()` to find a folder's id.
+   */
+  async move(
+    fileIds: string | string[],
+    folderId: string | null
+  ): Promise<APIResponse<MoveFilesResult>> {
+    this.requireSecretKey("move");
+    const ids = Array.isArray(fileIds) ? fileIds : [fileIds];
+    if (ids.length === 0) {
+      throw new Error("files.move() needs at least one file id");
+    }
+    const response = await this.httpClient.put<{ count: number }>("/files/move", {
+      fileIds: ids,
+      folderId,
+    });
+    return { ...response, data: { count: response.data.count } };
   }
 
   /**

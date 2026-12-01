@@ -70,6 +70,20 @@ export class HttpClient {
   }
 
   /**
+   * Makes a PUT request
+   */
+  async put<T>(
+    path: string,
+    body?: any,
+    options?: RequestInit
+  ): Promise<APIResponse<T>> {
+    return this.request<T>("PUT", path, {
+      ...options,
+      body: JSON.stringify(body),
+    });
+  }
+
+  /**
    * Makes a DELETE request
    */
   async delete<T>(

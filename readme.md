@@ -122,6 +122,33 @@ const fileDetails = await client.files.get("file-id");
 await client.files.delete("file-id");
 ```
 
+#### Folders
+
+Folder methods and `files.move()` need a secret key.
+
+```javascript
+// List folders (alphabetical), with file counts
+const { data } = await client.folders.list();
+// { folders: [{ id, name, fileCount, createdAt }], unfiledCount, totalCount }
+
+const { data: folder } = await client.folders.create("avatars"); // 409 if the name exists
+await client.folders.rename(folder.id, "profile-pictures");
+await client.folders.delete(folder.id); // keeps the files; they become unfiled
+
+// Upload straight into a folder by name
+await client.files.upload(file, { folder: "avatars" });
+```
+
+#### Move Files Between Folders
+
+```javascript
+// One file or many, by folder id
+await client.files.move(["file-id-1", "file-id-2"], folder.id);
+
+// Move out of all folders
+await client.files.move("file-id-1", null);
+```
+
 #### Get Allowed File Types
 
 ```javascript
