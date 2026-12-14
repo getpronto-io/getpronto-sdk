@@ -316,6 +316,55 @@ export class FileAPI {
   }
 
   /**
+   * Replaces a file's image and keeps its URL, so existing links and embeds show the
+   * new image. Pro plan only. JPEG, PNG, WebP and AVIF convert to the original's type
+   * (a PNG replacing a `.jpg` is stored as JPEG, transparency on white); GIF, SVG and
+   * HEIC must be replaced with the same type. Cached transforms and CDN copies are
+   * cleared, though browsers that already cached the old image may keep it for a while.
+   */
+  async replace(
+    id: string,
+    file: File | Buffer | string,
+    options?: { filename?: string; mimeType?: string }
+  ): Promise<APIResponse<FileMetadata>> {
+    this.requireSecretKey("replace");
+    const resolved = await this.resolveFile(file, options);
+    const fileId = encodeURIComponent(id);
+
+    const presignRes = await this.httpClient.post<PresignResponse>(
+      `/files/${fileId}/replace/presign`,
+      {
+        filename: resolved.filename,
+        mimetype: resolved.mimeType,
+        size: resolved.size,
+      }
+    );
+
+    const { uploadUrl, pendingUploadId } = presignRes.data;
+
+    const uploadResponse = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": resolved.mimeType,
+      },
+      body: resolved.body,
+    });
+
+    if (!uploadResponse.ok) {
+      throw new Error(
+        `Direct upload failed with status ${uploadResponse.status}`
+      );
+    }
+
+    const response = await this.httpClient.post<{ message: string; file: FileMetadata }>(
+      `/files/${fileId}/replace/confirm`,
+      { pendingUploadId }
+    );
+
+    return { ...response, data: response.data.file };
+  }
+
+  /**
    * Moves files into a folder, or out of all folders when `folderId` is null.
    * Use `folders.list()` to find a folder's id.
    */

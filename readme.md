@@ -131,6 +131,14 @@ const fileDetails = await client.files.get("file-id");
 const { data: file } = await client.files.rename("file-id", "Team photo.jpg");
 ```
 
+#### Replace a File (Pro)
+
+```javascript
+// New image, same URL: existing links and embeds show the new one.
+// JPEG/PNG/WebP/AVIF are converted to the original's type; GIF, SVG and HEIC need the same type.
+const { data: file } = await client.files.replace("file-id", newImageBuffer, { filename: "hero.png" });
+```
+
 #### Delete a File
 
 ```javascript
@@ -330,6 +338,13 @@ const imageUrl = await client.images
   .format("webp")
   .toURL();
 ```
+
+#### Custom Domains (Pro and Max)
+
+Connect your own domain, such as `images.yourbrand.com`, in the dashboard under
+Settings. No code changes are needed: `secureUrl`, `toURL()`, `imageProps()` and
+`getprontoLoader` then use your domain, and your existing `api.getpronto.io` URLs keep
+working. See the [custom domains guide](https://www.getpronto.io/docs/custom-domains).
 
 #### Advanced: Get the Transformed Image as a Blob
 
